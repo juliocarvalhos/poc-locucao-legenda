@@ -1,0 +1,15 @@
+[calm, friendly narration] Olá! Este é um teste das audio tags do Eleven v4. Elas ficam entre colchetes, mudam o jeito de falar e não aparecem na legenda. [Brief pause] Esse colchete que acabou de passar, por exemplo, criou uma pequena pausa.
+
+[whispers] Agora eu estou sussurrando, como quem conta um segredo.
+
+[excited] E agora estou animado! Imagine anunciar um lançamento ou uma promoção imperdível!
+
+[sighs] Às vezes, um suspiro diz mais do que qualquer palavra.
+
+[sarcastic] Claro, porque todo mundo adora reunião que podia ser um e-mail.
+
+[laughs] Desculpe, essa foi boa!
+
+[serious] Falando sério: cada tag custa caracteres, como o resto do texto, e só funciona no modelo v4. Nos outros modelos, ela seria lida em voz alta.
+
+[warm, reflective] Combinando essas instruções, uma mesma voz ganha emoção e ritmo. [softly] E a legenda continua sincronizada, palavra por palavra.

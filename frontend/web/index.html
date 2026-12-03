@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PoC · Locução + legenda</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="page-head">
+      <div>
+        <h1>Locução + legenda <small>PoC</small></h1>
+        <p class="muted">Gera a locução no ElevenLabs, usa os timestamps dela como legenda editável e grava tudo no vídeo final.</p>
+      </div>
+      <ol class="steps" id="steps">
+        <li data-step="1" class="current"><b>1</b>Locução</li>
+        <li data-step="2"><b>2</b>Vídeo</li>
+        <li data-step="3"><b>3</b>Legenda</li>
+        <li data-step="4"><b>4</b>Exportação</li>
+      </ol>
+    </header>
+
+    <div class="flow">
+      <!-- ============ 1. Locução ============ -->
+      <section class="card" id="cardVoice">
+        <div class="card-head">
+          <div>
+            <h2><span class="num">1.</span>Locução (ElevenLabs)</h2>
+            <p class="hint">O áudio vem com o tempo de cada caractere. É dele que sai a legenda sincronizada.</p>
+          </div>
+          <span class="pill" id="pillVoice">✎ Editando…</span>
+        </div>
+
+        <p class="notice" id="noKey" hidden>A variável <code>ELEVENLABS_API_KEY</code> não está configurada no backend. Use a locução de exemplo para testar o resto do fluxo.</p>
+
+        <form id="voiceForm" class="two-col" autocomplete="off">
+          <div class="field">
+            <div class="field-head">
+              <label class="label" for="text">Texto da locução *</label>
+              <span class="counter" id="counter">0 / 10.000</span>
+            </div>
+            <textarea id="text" name="text" class="narration-text" rows="8" placeholder="Digite o roteiro. No Eleven v4 dá para usar audio tags, como [whispers] ou [warm, reflective]."></textarea>
+            <div class="hint">Audio tags entre colchetes mudam a interpretação no <b>Eleven v4</b> e não aparecem na legenda. Nos outros modelos eles são removidos antes do envio (seriam lidos em voz alta).</div>
+          </div>
+
+          <div class="col">
+            <div class="field">
+              <label class="label" for="voice">Voz *</label>
+              <select id="voice" name="voice" class="select"></select>
+              <input id="voiceId" name="voiceId" type="text" placeholder="ID da voz (ex.: RGymW84CSmfVugnA5tvA)" hidden />
+              <div class="hint" id="voiceHint"></div>
+            </div>
+            <div class="field">
+              <label class="label" for="model">Modelo</label>
+              <select id="model" name="model" class="select"></select>
+            </div>
+            <div class="field">
+              <label class="label" for="language">Idioma</label>
+              <select id="language" name="language" class="select"></select>
+            </div>
+            <div class="field slider">
+              <div class="slider-head"><span class="label">Velocidade</span><output id="speedOut">1,00x</output></div>
+              <input type="range" id="speed" name="speed" min="0.7" max="1.3" step="0.05" value="1" aria-label="Velocidade" />
+              <div class="hint">Aplicada depois da geração, por time-stretch (o v4 ignora o <code>speed</code> da API). Os timestamps são ajustados junto.</div>
+            </div>
+          </div>
+        </form>
+
+        <div class="export-row" style="margin-top: 16px">
+          <button type="button" class="btn-primary" id="generate">Gerar locução</button>
+          <button type="button" class="btn-secondary" id="useExample">Usar locução de exemplo (sem custo)</button>
+          <span class="action-status" id="voiceStatus"></span>
+        </div>
+
+        <div class="result-row" id="voiceResult" hidden>
+          <audio id="narrationAudio" controls preload="metadata"></audio>
+          <div class="facts" id="voiceFacts"></div>
+        </div>
+      </section>
+
+      <!-- ============ 2. Vídeo ============ -->
+      <section class="card locked" id="cardVideo">
+        <div class="card-head">
+          <div>
+            <h2><span class="num">2.</span>Vídeo</h2>
+            <p class="hint">O áudio do vídeo é trocado pela locução. Se o vídeo for mais curto, ele é repetido; se for mais longo, é cortado.</p>
+          </div>
+          <span class="pill" id="pillVideo">Aguardando locução</span>
+        </div>
+
+        <div class="col">
+          <div class="seg boxed" role="radiogroup" aria-label="Origem do vídeo">
+            <label><input type="radio" name="videoMode" value="background" checked /> Fundo gerado</label>
+            <label><input type="radio" name="videoMode" value="upload" /> Enviar meu vídeo</label>
+          </div>
+          <div class="field" data-video-mode="background">
+            <label class="label" for="aspect">Formato</label>
+            <select id="aspect" class="select" style="max-width: 320px">
+              <option value="9:16" selected>9:16 · Stories / Reels (1080 × 1920)</option>
+              <option value="16:9">16:9 · YouTube (1920 × 1080)</option>
+              <option value="1:1">1:1 · Feed (1080 × 1080)</option>
+              <option value="4:5">4:5 · Feed retrato (1080 × 1350)</option>
+            </select>
+          </div>
+          <div class="field" data-video-mode="upload" hidden>
+            <div class="label">Arquivo de vídeo *</div>
+            <div class="upload">
+              <span class="file-badge">MP4</span>
+              <div class="upload-text">
+                <div id="videoName">Nenhum arquivo escolhido</div>
+                <div class="hint" id="videoInfo">MP4, MOV ou WebM</div>
+              </div>
+              <label class="link">Escolher<input id="videoFile" type="file" accept="video/*" hidden /></label>
+            </div>
+          </div>
+          <div class="export-row">
+            <button type="button" class="btn-primary" id="buildVideo">Montar vídeo com a locução</button>
+            <span class="action-status" id="videoStatus"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 3 e 4. Legenda + exportação ============ -->
+      <form id="form" class="card locked" autocomplete="off">
+        <div class="card-head">
+          <div>
+            <h2><span class="num">3.</span>Legenda</h2>
+            <p class="hint">Edite o texto e o visual da legenda. A prévia usa o mesmo motor (libass) da exportação final.</p>
+          </div>
+          <span class="pill" id="pillSubs">Aguardando vídeo</span>
+        </div>
+
+        <div class="editor-grid">
+          <!-- prévia fixa + exportação -->
+          <div class="col sticky">
+            <div class="preview" id="preview">
+              <video id="video" playsinline crossorigin="anonymous"></video>
+              <div class="placeholder" id="previewEmpty">A prévia aparece depois de montar o vídeo (passo 2).</div>
+            </div>
+            <div class="player">
+              <button type="button" id="play" class="icon-btn" aria-label="Reproduzir">▶</button>
+              <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posição no vídeo" />
+              <span id="time" class="hint">0:00 / 0:00</span>
+              <button type="button" id="replay" class="icon-btn text" title="Volta ao início da legenda atual">↺ Repetir legenda</button>
+              <button type="button" id="mute" class="icon-btn text">Som: ligado</button>
+              <input type="range" id="volume" min="0" max="1" step="0.05" value="1" aria-label="Volume" style="width: 60px; flex: none" />
+            </div>
+            <p class="notice" id="audioWarn" hidden></p>
+            <div class="preview-foot">
+              <span id="meta">Resolução: —</span>
+              <span id="status">Prévia ao vivo</span>
+            </div>
+
+            <div class="export-box">
+              <div class="block-head" style="margin: 0">
+                <div>
+                  <h2><span class="num">4.</span>Exportação</h2>
+                  <p class="hint">Grava a legenda no vídeo (burn-in, FFmpeg + libass) no backend. O áudio é a locução.</p>
+                </div>
+              </div>
+              <div class="export-row">
+                <button type="button" class="btn-primary" id="burn">Gerar vídeo final</button>
+                <a id="burnResult" class="link" hidden>Baixar vídeo</a>
+                <span class="action-status" id="burnStatus"></span>
+              </div>
+              <video id="finalVideo" controls hidden></video>
+            </div>
+          </div>
+
+          <!-- edição -->
+          <div class="col">
+            <div class="toggle-row" style="padding-bottom: 0">
+              <label class="switch"><input type="checkbox" name="enabled" checked aria-label="Gravar legenda no vídeo" /><span></span></label>
+              <div>
+                <div class="label">Gravar legenda no vídeo</div>
+                <div class="hint">Desligue para exportar só o vídeo com a locução.</div>
+              </div>
+            </div>
+
+            <section class="style-block">
+              <div class="block-head">
+                <div>
+                  <h2>Texto da legenda</h2>
+                  <p class="hint">Veio dos timestamps do ElevenLabs. Corrija o texto à vontade: palavras iguais mantêm o tempo, e as trocadas herdam o tempo das que substituíram. <b>Cada linha é uma nova legenda.</b></p>
+                </div>
+              </div>
+              <div class="field">
+                <textarea name="subtitleText" id="subtitleText" class="subtitle-text" rows="9" spellcheck="true"></textarea>
+                <div class="btn-row" style="justify-content: space-between; align-items: center">
+                  <span class="hint" id="textInfo"></span>
+                  <button type="button" class="btn-secondary" id="restore">Restaurar texto original</button>
+                </div>
+              </div>
+
+              <div class="field" style="margin-top: 12px">
+                <div class="seg boxed" role="radiogroup" aria-label="Tipo de legenda">
+                  <label><input type="radio" name="mode" value="karaoke" checked /> Karaokê (palavra falada destacada)</label>
+                  <label><input type="radio" name="mode" value="blocks" /> Legenda por bloco</label>
+                </div>
+              </div>
+              <div class="field" style="margin-top: 8px">
+                <label class="row-field">Palavras por legenda (máx.) <input type="number" name="maxWords" value="4" min="1" max="20" /></label>
+                <label class="row-field">Caracteres por legenda (máx.) <input type="number" name="maxChars" value="28" min="6" max="90" /></label>
+                <label class="check"><input type="checkbox" name="hold" checked /> Manter a legenda na tela durante pausas curtas</label>
+              </div>
+
+              <details class="section">
+                <summary><span class="label">Ajuste fino dos tempos</span><span class="hint">tempo de cada palavra, em segundos · ▶ toca a partir dela</span></summary>
+                <div class="word-table-wrap">
+                  <table class="word-table">
+                    <thead><tr><th>#</th><th>Palavra</th><th>Início</th><th>Fim</th><th title="Começa uma nova legenda nesta palavra">Nova</th><th></th></tr></thead>
+                    <tbody id="wordRows"></tbody>
+                  </table>
+                </div>
+              </details>
+            </section>
+
+            <section class="style-block">
+              <div class="block-head">
+                <div>
+                  <h2>Estilo da legenda</h2>
+                  <p class="hint">Defina como a legenda aparece no vídeo.</p>
+                </div>
+                <span class="pill">✎ Editando…</span>
+              </div>
+
+              <div class="col">
+                <div class="field">
+                  <div class="label">Pacote da fonte *</div>
+                  <div class="hint">Envie a família usada na legenda: .zip, .ttf ou .otf.</div>
+                  <div class="upload">
+                    <span class="file-badge" id="pkgBadge">OTF</span>
+                    <div class="upload-text">
+                      <div id="pkgName">fontes-da-poc</div>
+                      <div class="hint" id="pkgInfo">carregando…</div>
+                    </div>
+                    <label class="link">Substituir<input id="fontFile" type="file" accept=".zip,.ttf,.otf,application/zip,font/ttf,font/otf" multiple hidden /></label>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="label" for="fontName">Estilo da fonte *</label>
+                  <select name="fontName" id="fontName" class="select"></select>
+                </div>
+
+                <div class="field">
+                  <div class="label">Ponto de ancoragem</div>
+                  <div class="anchor-grid" role="radiogroup" aria-label="Ponto de ancoragem">
+                    <label><input type="radio" name="anchor" value="7" /><span>7</span></label>
+                    <label><input type="radio" name="anchor" value="8" /><span>8</span></label>
+                    <label><input type="radio" name="anchor" value="9" /><span>9</span></label>
+                    <label><input type="radio" name="anchor" value="4" /><span>4</span></label>
+                    <label><input type="radio" name="anchor" value="5" /><span>5</span></label>
+                    <label><input type="radio" name="anchor" value="6" /><span>6</span></label>
+                    <label><input type="radio" name="anchor" value="1" /><span>1</span></label>
+                    <label><input type="radio" name="anchor" value="2" checked /><span>2</span></label>
+                    <label><input type="radio" name="anchor" value="3" /><span>3</span></label>
+                  </div>
+                </div>
+
+                <div class="field slider">
+                  <div class="slider-head"><span class="label">Posição X</span><output data-px="width"></output></div>
+                  <input type="range" name="posX" min="0" max="100" step="0.5" value="50" aria-label="Posição X" />
+                </div>
+                <div class="field slider">
+                  <div class="slider-head"><span class="label">Posição Y</span><output data-px="height"></output></div>
+                  <input type="range" name="posY" min="0" max="100" step="0.5" value="80" aria-label="Posição Y" />
+                </div>
+
+                <div class="field">
+                  <div class="label">Cor do texto</div>
+                  <div class="swatches">
+                    <label class="swatch" style="--c: #ffffff" title="Branco"><input type="radio" name="swatch" value="FFFFFF" checked /></label>
+                    <label class="swatch" style="--c: #fcd34d" title="Amarelo"><input type="radio" name="swatch" value="FCD34D" /></label>
+                    <label class="swatch" style="--c: #fb8c3c" title="Laranja"><input type="radio" name="swatch" value="FB8C3C" /></label>
+                    <label class="swatch" style="--c: #60c3f4" title="Azul"><input type="radio" name="swatch" value="60C3F4" /></label>
+                    <label class="swatch rainbow" title="Outra cor"><input type="radio" name="swatch" value="custom" /><input type="color" id="customColor" value="#ff00b8" tabindex="-1" /></label>
+                    <span class="divider-v"></span>
+                    <label class="hex"><span class="hex-chip" id="hexChip"></span>#<input type="text" name="colorHex" value="FFFFFF" maxlength="6" spellcheck="false" aria-label="Cor em hexadecimal" /></label>
+                  </div>
+                </div>
+
+                <div class="field slider">
+                  <div class="slider-head"><span class="label">Tamanho da fonte</span><output data-unit=" px"></output></div>
+                  <input type="range" name="fontSize" min="16" max="200" value="80" aria-label="Tamanho da fonte" />
+                </div>
+                <div class="field slider">
+                  <div class="slider-head"><span class="label">Sombra</span><output></output></div>
+                  <input type="range" name="shadow" min="0" max="12" value="4" aria-label="Sombra" />
+                </div>
+              </div>
+
+              <details class="section">
+                <summary><span class="label">Recursos avançados</span><span class="hint">karaokê, destaque de palavras, animações e acabamento</span></summary>
+                <div class="adv-grid">
+                  <fieldset>
+                    <legend>Karaokê</legend>
+                    <label class="row-field">Modo <select name="kMode">
+                      <option value="fill">preenchimento (\kf)</option>
+                      <option value="instant">troca instantânea (\k)</option>
+                      <option value="outline">contorno (\ko)</option>
+                    </select></label>
+                    <label class="row-field">Cor da palavra falada <input type="color" name="kColor" value="#ff00b8" /></label>
+                    <label class="check"><input type="checkbox" name="kPulse" checked /> Pulso na palavra falada</label>
+                  </fieldset>
+
+                  <fieldset>
+                    <legend>Destaque de palavras</legend>
+                    <label class="row-field">Palavras (vírgula) <input type="text" name="hlWords" value="" placeholder="ex.: Brasil, café" /></label>
+                    <label class="row-field">Cor <input type="color" name="hlColor" value="#fcd34d" /></label>
+                    <label class="row-field">Escala % <input type="range" name="hlScale" min="50" max="250" value="125" /><output></output></label>
+                    <label class="row-field">Efeito <select name="hlEffect">
+                      <option value="none">nenhum (estático)</option>
+                      <option value="pop" selected>pop</option>
+                      <option value="bounce">bounce</option>
+                      <option value="colorTransition">transição de cor</option>
+                      <option value="rotate">rotação</option>
+                    </select></label>
+                  </fieldset>
+
+                  <fieldset>
+                    <legend>Animação</legend>
+                    <label class="row-field">Entrada <select name="entrance">
+                      <option value="none" selected>nenhuma</option>
+                      <option value="pop">pop</option>
+                      <option value="bounce">bounce</option>
+                      <option value="rotate">rotação</option>
+                      <option value="colorTransition">transição de cor</option>
+                    </select></label>
+                    <label class="row-field">Fade in (ms) <input type="range" name="fadeIn" min="0" max="1000" step="50" value="100" /><output></output></label>
+                    <label class="row-field">Fade out (ms) <input type="range" name="fadeOut" min="0" max="1000" step="50" value="100" /><output></output></label>
+                  </fieldset>
+
+                  <fieldset>
+                    <legend>Acabamento</legend>
+                    <label class="row-field">Opacidade <input type="range" name="opacity" min="0" max="1" step="0.05" value="1" /><output></output></label>
+                    <label class="row-field">Contorno <input type="range" name="outline" min="0" max="20" value="4" /><output></output></label>
+                    <label class="row-field">Cor do contorno <input type="color" name="outlineColor" value="#111111" /></label>
+                    <label class="row-field">Cor da sombra <input type="color" name="shadowColor" value="#000000" /></label>
+                    <label class="row-field">Opacidade da sombra <input type="range" name="shadowOpacity" min="0" max="1" step="0.05" value="0.45" /><output></output></label>
+                    <label class="row-field">Desfoque <input type="range" name="blur" min="0" max="10" step="0.5" value="0" /><output></output></label>
+                    <label class="row-field">Espaçamento <input type="range" name="spacing" min="-5" max="30" value="0" /><output></output></label>
+                    <div class="checks">
+                      <label class="check"><input type="checkbox" name="bold" /> Negrito</label>
+                      <label class="check"><input type="checkbox" name="italic" /> Itálico</label>
+                      <label class="check"><input type="checkbox" name="underline" /> Sublinhado</label>
+                      <label class="check"><input type="checkbox" name="box" /> Caixa atrás</label>
+                    </div>
+                  </fieldset>
+                </div>
+              </details>
+
+              <details class="section">
+                <summary><span class="label">Arquivo .ass gerado</span><span class="hint">é este arquivo que o backend grava no vídeo</span></summary>
+                <div class="btn-row">
+                  <button type="button" class="btn-secondary" id="copy">Copiar</button>
+                  <button type="button" class="btn-secondary" id="download">Baixar .ass</button>
+                </div>
+                <pre id="ass"></pre>
+              </details>
+            </section>
+          </div>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
